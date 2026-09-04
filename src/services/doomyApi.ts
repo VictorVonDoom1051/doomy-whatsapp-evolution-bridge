@@ -11,6 +11,10 @@ export interface DoomyRequest {
   toolHint?: string | null;
   history: MemoryMsg[];
   raw?: any;
+  // Mensaje citado. Sin esto, responder a un aviso de Doomy ("este prospecto
+  // es para ACS") llegaba sin contexto y el no sabia de cual se hablaba.
+  quotedText?: string;
+  quotedMessageId?: string;
 }
 
 export const WHATSAPP_WORK_STYLE = [
@@ -65,6 +69,9 @@ export function buildDoomyApiPayload(payload: DoomyRequest): DoomyApiPayload {
     message: [
       payload.message,
       '',
+      payload.quotedText
+        ? `<mensaje_citado>El usuario responde a este mensaje anterior:\n${payload.quotedText}\n</mensaje_citado>`
+        : '',
       '<contexto_interno_respuesta>',
       styleInstructions,
       speakerContext,

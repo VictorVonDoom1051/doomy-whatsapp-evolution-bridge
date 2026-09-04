@@ -18,7 +18,26 @@ const processed = new Set<string>();
 const limiter = new RateLimiter(config.rateLimitWindowSeconds * 1000, config.rateLimitMaxMessages);
 
 export async function processMessage(msg: NormalizedMessage) {
-  if (msg.fromMe) return;
+  if (msg.fromMe) {
+    // Los mensajes que salen de este numero se RECUERDAN pero no se procesan.
+    //
+    // Antes se descartaban por completo, y eso rompia un flujo entero: los
+    // avisos que Doomy manda por su cuenta —un prospecto nuevo, un
+    // recordatorio— no pasan por aqui al enviarse, asi que nunca entraban en
+    // la memoria. Responder a uno de esos mensajes no se reconocia como
+    // respuesta a Doomy, y contestar "este prospecto es para ACS" citandolo no
+    // llegaba a ningun lado.
+    if (config.ambientMemoryEnabled && msg.text?.trim()) {
+      conversationMemory.add(msg.remoteJid, {
+        role: 'assistant',
+        content: msg.text.trim(),
+        at: new Date().toISOString(),
+        messageId: msg.messageId,
+        source: 'ambient'
+      });
+    }
+    return;
+  }
   const isOwnerDirectMessage = !msg.isGroup && isConfiguredOwner(msg.senderId, msg.remoteJid);
   if (!msg.isGroup && !isOwnerDirectMessage) {
     // Antes esto descartaba el mensaje en silencio: sin log era indistinguible
@@ -146,6 +165,8 @@ export async function processMessage(msg: NormalizedMessage) {
 
     const answer = await askDoomy({
       message: cleanText,
+      quotedText: msg.quotedText,
+      quotedMessageId: msg.quotedMessageId,
       groupId: msg.remoteJid,
       senderId: msg.senderId,
       senderName: msg.senderName,
