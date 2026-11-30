@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { config } from '../config.js';
 import { sendText } from '../services/evolutionApi.js';
+import { conversationMemory } from '../services/conversationMemory.js';
 import { logger } from '../utils/logger.js';
 
 export const internalRouter = Router();
@@ -65,6 +66,18 @@ internalRouter.post('/send-text', async (req: Request, res: Response) => {
     }
 
     logger.info({ phone, messageIds }, 'Mensaje enviado exitosamente');
+
+    // Lo que Doomy manda a un grupo por esta vía (avisos de otros sistemas, recordatorios) también es «de Doomy»:
+    // se recuerda para que, si alguien lo responde con «Responder» sin nombrar a Doomy, se detecte como reply a Doomy.
+    if (phone.endsWith('@g.us')) {
+      conversationMemory.add(phone, {
+        role: 'assistant',
+        content: message,
+        at: new Date().toISOString(),
+        source: 'assistant',
+        messageId: messageIds.at(-1)
+      });
+    }
 
     res.json({
       ok: true,
