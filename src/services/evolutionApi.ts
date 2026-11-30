@@ -36,6 +36,19 @@ export async function sendDocument(remoteJid: string, base64: string, fileName: 
   return response.data?.key?.id || response.data?.message?.key?.id || response.data?.data?.key?.id;
 }
 
+export async function sendMedia(remoteJid: string, base64: string, mimetype: string, fileName: string, caption?: string) {
+  const mediatype = mimetype.startsWith('image/') ? 'image' : 'document';
+  const response = await client.post(`/message/sendMedia/${config.evolution.instance}`, {
+    number: remoteJid,
+    mediatype,
+    mimetype,
+    media: base64,
+    fileName,
+    caption: caption || ''
+  });
+  return response.data?.key?.id || response.data?.message?.key?.id || response.data?.data?.key?.id;
+}
+
 export async function sendPresence(remoteJid: string, presence: 'composing' | 'paused' = 'composing') {
   try {
     await client.post(`/chat/sendPresence/${config.evolution.instance}`, {

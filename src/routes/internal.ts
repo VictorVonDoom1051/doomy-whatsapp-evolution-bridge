@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { config } from '../config.js';
-import { sendText } from '../services/evolutionApi.js';
+import { sendMedia, sendText } from '../services/evolutionApi.js';
 import { conversationMemory } from '../services/conversationMemory.js';
 import { logger } from '../utils/logger.js';
 
@@ -91,6 +91,37 @@ internalRouter.post('/send-text', async (req: Request, res: Response) => {
       ok: false,
       error: err instanceof Error ? err.message : 'Error desconocido'
     });
+  }
+});
+
+// POST /api/internal/send-media
+// Reenvía un archivo (imagen o documento) a un grupo o teléfono. Lo usan otros sistemas para compartir adjuntos con el equipo.
+internalRouter.post('/send-media', async (req: Request, res: Response) => {
+  try {
+    const { phone, mediaBase64, mimetype, fileName, caption } = req.body;
+    if (!phone || typeof phone !== 'string') return res.status(400).json({ ok: false, error: 'phone es obligatorio' });
+    if (!mediaBase64 || typeof mediaBase64 !== 'string') return res.status(400).json({ ok: false, error: 'mediaBase64 es obligatorio' });
+    if (!mimetype || typeof mimetype !== 'string') return res.status(400).json({ ok: false, error: 'mimetype es obligatorio' });
+    const name = typeof fileName === 'string' && fileName.trim() ? fileName.trim().slice(0, 120) : 'archivo';
+    const text = typeof caption === 'string' ? caption.slice(0, 1000) : '';
+
+    logger.info({ phone, mimetype, bytes: mediaBase64.length }, 'Enviando archivo vía Evolution API');
+    const messageId = await sendMedia(phone, mediaBase64, mimetype, name, text);
+    if (!messageId) return res.status(500).json({ ok: false, error: 'No se pudo enviar el archivo' });
+
+    if (phone.endsWith('@g.us')) {
+      conversationMemory.add(phone, {
+        role: 'assistant',
+        content: text || `[archivo ${name}]`,
+        at: new Date().toISOString(),
+        source: 'assistant',
+        messageId
+      });
+    }
+    res.json({ ok: true, phone, messageId, timestamp: new Date().toISOString() });
+  } catch (err) {
+    logger.error({ err }, 'Error en POST /api/internal/send-media');
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Error desconocido' });
   }
 });
 
